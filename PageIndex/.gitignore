@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+
+# Virtual envs
+.venv/
+venv/
+
+# IDE
+.idea/
+.vscode/
+
+# Runtime data
+data/raw/**
+!data/raw/.gitkeep
+data/converted/**
+!data/converted/.gitkeep
+data/indexes/**
+!data/indexes/.gitkeep
+data/metadata/**
+!data/metadata/.gitkeep
+data/answers/**
+!data/answers/.gitkeep
+data/logs/**
+!data/logs/.gitkeep
+data/eval/**
+!data/eval/.gitkeep
+data/db/*.sqlite3
+data/db/*.db
+!data/db/.gitkeep
+data/pageindex_workspace/**
+!data/pageindex_workspace/.gitkeep
+
+# Local env
+config/.env

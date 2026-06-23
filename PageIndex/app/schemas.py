@@ -112,6 +112,8 @@ class SearchRequest(BaseModel):
     app_doc_id: str | None = Field(None, description="应用侧文档ID，不传则自动匹配最相关文档")
     question: str = Field(..., description="检索问题")
     model: str | None = Field(None, description="覆盖默认选页模型 (可选)")
+    category_path: str | None = Field(None, description="按分类范围过滤（仅在未传 app_doc_id 时生效）")
+    include_subcategories: bool = Field(False, description="是否包含子分类")
 
 
 class SearchResponse(BaseModel):
@@ -127,6 +129,62 @@ class SearchResponse(BaseModel):
     retrieval_trace: list[dict[str, Any]] = Field(default_factory=list, description="检索步骤追踪")
     latency_ms: int = Field(..., description="耗时(毫秒)")
     model: str = Field(..., description="使用的选页模型")
+
+
+# ---------------------------------------------------------------------------
+# P2 分类树 + 多文档检索 Schema
+# ---------------------------------------------------------------------------
+
+
+class CategoryTreeNode(BaseModel):
+    """动态分类树节点。从 documents.category_path 构建。"""
+
+    name: str = Field(..., description="分类名")
+    path_name: str = Field(..., description="完整分类路径")
+    document_count: int = Field(0, description="该节点子树内文档总数")
+    children: list["CategoryTreeNode"] = Field(default_factory=list)
+
+
+class MultiSearchRequest(BaseModel):
+    """多文档检索请求。"""
+
+    question: str = Field(..., description="检索问题")
+    category_path: str | None = Field(None, description="按分类范围过滤")
+    include_subcategories: bool = Field(False, description="是否包含子分类")
+    top_k_documents: int = Field(5, ge=1, le=10, description="最多返回几个文档")
+    model: str | None = Field(None, description="覆盖默认选页模型 (可选)")
+
+
+class MultiSearchScope(BaseModel):
+    """检索范围摘要。"""
+
+    category_path: str = ""
+    candidate_count: int = 0
+    searched_count: int = 0
+
+
+class MultiSearchSnippet(BaseModel):
+    """单个文档的检索结果。"""
+
+    rank: int
+    app_doc_id: str
+    doc_name: str
+    category_path: str
+    pages: str
+    section: str
+    content: str
+    select_reason: str
+
+
+class MultiSearchResponse(BaseModel):
+    """多文档检索响应。"""
+
+    question: str
+    scope: MultiSearchScope
+    results: list[MultiSearchSnippet]
+    retrieval_trace: list[dict[str, Any]] = Field(default_factory=list)
+    latency_ms: int = 0
+    model: str = ""
 
 
 # ---------------------------------------------------------------------------

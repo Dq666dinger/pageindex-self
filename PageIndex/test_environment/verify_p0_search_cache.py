@@ -47,6 +47,19 @@ def ensure_document() -> str:
     if APP_DOC_ID:
         return APP_DOC_ID
 
+    # 优先复用已有文档，避免不同环境下默认 SOURCE_PATH 不存在导致假失败
+    try:
+        resp = SESSION.get(f"{BASE_URL}/catalog/documents", timeout=10)
+        resp.raise_for_status()
+        docs = resp.json()
+        if docs:
+            app_doc_id = docs[0].get("app_doc_id", "")
+            if app_doc_id:
+                print(f"Using existing document from catalog: {app_doc_id}")
+                return app_doc_id
+    except Exception:
+        pass
+
     print("No APP_DOC_ID provided, ingesting a document first...")
     payload = {
         "source_path": SOURCE_PATH,
