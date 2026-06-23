@@ -1,0 +1,210 @@
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+
+class HealthResponse(BaseModel):
+    status: str
+    app_name: str
+    environment: str
+    sqlite_path: str
+    pageindex_upstream_path: str
+    pageindex_workspace_path: str
+
+
+class IngestRequest(BaseModel):
+    source_path: str
+    doc_name: str | None = None
+    doc_type: str | None = None
+    source_department: str = ""
+    security_level: str = "内部"
+    tags: list[str] = Field(default_factory=list)
+    version: str = "1.0"
+    owner: str = ""
+
+
+class IngestResponse(BaseModel):
+    app_doc_id: str
+    pageindex_doc_id: str
+    doc_name: str
+    doc_type: str
+    raw_path: str
+    status: str
+
+
+class IngestJobResponse(BaseModel):
+    """异步入库任务提交响应"""
+    job_id: str
+    app_doc_id: str
+    status: str
+    status_url: str
+
+
+class IngestJobStatusResponse(BaseModel):
+    """异步入库任务状态响应"""
+    job_id: str
+    app_doc_id: str
+    pageindex_doc_id: str | None = None
+    doc_name: str | None = None
+    doc_type: str | None = None
+    raw_path: str | None = None
+    status: str
+    progress_message: str | None = None
+    error_type: str | None = None
+    error_message: str | None = None
+    latency_ms: int = 0
+
+
+class CatalogRecord(BaseModel):
+    app_doc_id: str
+    pageindex_doc_id: str
+    doc_name: str
+    doc_type: str
+    source_path: str
+    source_department: str
+    security_level: str
+    tags: list[str]
+    version: str
+    owner: str
+    status: str
+    batch_id: str = ""
+    source_root: str = ""
+    relative_path: str = ""
+    category_path: str = ""
+
+
+class AskRequest(BaseModel):
+    session_id: str
+    app_doc_id: str
+    question: str
+    user_id: str = ""
+    user_role: str = ""
+    return_retrieval_trace: bool = True
+    model: str | None = None
+
+
+class AskResponse(BaseModel):
+    session_id: str
+    app_doc_id: str
+    answer: str
+    selected_pages: str
+    citations: list[dict[str, Any]]
+    retrieval_trace: list[dict[str, Any]]
+    latency_ms: int
+    model: str
+
+
+class AuditResponse(BaseModel):
+    id: int
+    session_id: str
+    app_doc_id: str
+    question: str
+    selected_pages: str
+    latency_ms: int
+    model: str
+
+
+class SearchRequest(BaseModel):
+    """纯检索请求 - 只返回相关文档片段，不生成答案。"""
+
+    app_doc_id: str | None = Field(None, description="应用侧文档ID，不传则自动匹配最相关文档")
+    question: str = Field(..., description="检索问题")
+    model: str | None = Field(None, description="覆盖默认选页模型 (可选)")
+
+
+class SearchResponse(BaseModel):
+    """纯检索响应 - 返回选中页码、章节、原文。"""
+
+    app_doc_id: str = Field(..., description="应用侧文档ID")
+    doc_name: str = Field(..., description="文档名称")
+    question: str = Field(..., description="回显问题")
+    pages: str = Field(..., description="选中页码范围，如 '15-18'")
+    section: str = Field(..., description="覆盖该页码范围的章节标题")
+    content: str = Field(..., description="选中页码的原文内容（纯文本）")
+    select_reason: str = Field(..., description="选页理由")
+    retrieval_trace: list[dict[str, Any]] = Field(default_factory=list, description="检索步骤追踪")
+    latency_ms: int = Field(..., description="耗时(毫秒)")
+    model: str = Field(..., description="使用的选页模型")
+
+
+# ---------------------------------------------------------------------------
+# 批量入库 Schema
+# ---------------------------------------------------------------------------
+
+
+class BatchIngestRequest(BaseModel):
+    """批量入库请求。支持 dry_run 预览和正式提交两种模式。"""
+
+    source_root: str = Field(..., description="服务所在机器可访问的目录路径")
+    recursive: bool = Field(True, description="是否递归扫描子目录")
+    patterns: list[str] = Field(
+        default_factory=lambda: ["*.pdf", "*.doc", "*.docx", "*.md", "*.markdown"],
+        description="文件匹配规则",
+    )
+    category_depth: int = Field(1, ge=0, description="从相对路径前 N 层生成 category_path")
+    dry_run: bool = Field(False, description="true 时只扫描预览，不创建入库 job")
+    source_department: str = ""
+    security_level: str = "内部"
+    tags: list[str] = Field(default_factory=list)
+    owner: str = ""
+    version: str = "1.0"
+
+
+class BatchIngestResponse(BaseModel):
+    """批量入库响应。dry_run=true 时含 items 预览；dry_run=false 时含 batch_id。"""
+
+    batch_id: str | None = None
+    status: str
+    source_root: str
+    total_count: int = 0
+    queued_count: int = 0
+    skipped_count: int = 0
+    status_url: str = ""
+    jobs_url: str = ""
+    items: list["ScannedFileItem"] = Field(default_factory=list)
+
+
+class ScannedFileItem(BaseModel):
+    """dry-run 预览中的单个文件信息。"""
+
+    source_path: str
+    relative_path: str
+    category_path: str
+    doc_type: str
+
+
+class BatchStatusResponse(BaseModel):
+    """批次进度响应。计数字段从 ingest_jobs 实时聚合。"""
+
+    batch_id: str
+    status: str
+    source_root: str
+    total_count: int = 0
+    queued_count: int = 0
+    processing_count: int = 0
+    completed_count: int = 0
+    failed_count: int = 0
+    skipped_count: int = 0
+    error_message: str = ""
+    created_at: str = ""
+    started_at: str = ""
+    finished_at: str = ""
+
+
+class BatchJobRecord(BaseModel):
+    """批次内单个文件状态。"""
+
+    job_id: str
+    app_doc_id: str
+    pageindex_doc_id: str | None = None
+    status: str
+    source_path: str
+    relative_path: str
+    category_path: str
+    doc_name: str
+    doc_type: str
+    error_type: str = ""
+    error_message: str = ""
+    latency_ms: int = 0

@@ -1,0 +1,44 @@
+app:
+  name: "PageIndex Local KB Service"
+  environment: "dev"
+
+api:
+  host: "127.0.0.1"
+  port: 8011
+
+storage:
+  sqlite_path: "data/db/pageindex_local.sqlite3"
+
+pageindex:
+  upstream_path: "PageIndex"
+  workspace_path: "data/pageindex_workspace"
+
+# ---------------------------------------------------------------------------
+# LLM 配置
+# 内网一般只有一个 API Base，模型名不同即可
+# api_base: OpenAI-compatible endpoint (e.g. http://10.x.x.x:8000/v1)
+# api_key: API key
+# model names: litellm 格式，如 openai/qwen3-235b-a22b
+# ---------------------------------------------------------------------------
+llm:
+  api_base: ""
+  api_key: ""
+  index_model: "openai/your-local-model"    # 文档结构构建
+  select_model: "openai/your-local-model"   # 选页
+  qa_model: "openai/your-local-model"       # 问答
+
+logging:
+  level: "INFO"
+  logs_path: "data/logs"
+
+# ---------------------------------------------------------------------------
+# 性能优化配置 (P0)
+# ---------------------------------------------------------------------------
+performance:
+  ingest_async_enabled: true
+  ingest_max_concurrent: 1
+  search_cache_enabled: true
+  search_cache_ttl_seconds: 86400
+  search_cache_prompt_version: "search-v1"
+  llm_timeout_seconds: 30
+  slow_search_threshold_ms: 5000
