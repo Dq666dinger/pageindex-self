@@ -1,7 +1,12 @@
+"""Ask service — 调试/演示问答接口。
+
+定位：调试、演示、回归验证。不是主线接口。
+选页使用 select_model，回答生成使用 qa_model。
+复用 retrieval_core 提取证据。
+"""
 from __future__ import annotations
 
 import time
-from typing import Any
 
 from litellm import completion
 
@@ -9,9 +14,8 @@ from app.core.settings import get_settings
 from app.db import session_scope
 from app.models import DocumentRecord
 from app.schemas import AskRequest, AskResponse
+from services import retrieval_core
 from services.audit_service import write_audit
-from services.pageindex_service import get_document_structure, get_page_content
-from services.search_service import find_covering_section, pick_pages
 
 
 def _answer_from_evidence(question: str, evidence: str, pages: str, model: str, timeout: int = 30) -> str:
@@ -37,32 +41,47 @@ def _answer_from_evidence(question: str, evidence: str, pages: str, model: str, 
 
 
 def ask_document(payload: AskRequest) -> AskResponse:
+    """问答：select_model 选页 → retrieval_core 提取证据 → qa_model 生成答案。"""
     settings = get_settings()
-    model = payload.model or settings.qa_model
+    select_model = payload.model or settings.select_model
+    qa_model = payload.model or settings.qa_model
 
     with session_scope() as session:
-        row = session.query(DocumentRecord).filter(DocumentRecord.app_doc_id == payload.app_doc_id).one_or_none()
+        row = session.query(DocumentRecord).filter(
+            DocumentRecord.app_doc_id == payload.app_doc_id
+        ).one_or_none()
         if row is None:
             raise ValueError(f"Document not found: {payload.app_doc_id}")
+        if row.status != "completed":
+            raise ValueError("Document is disabled and cannot be used for Q&A")
 
-        # Save attributes before session closes
         pageindex_doc_id = row.pageindex_doc_id
         doc_name = row.doc_name
 
         started = time.perf_counter()
-        structure = get_document_structure(pageindex_doc_id)
-        selected_pages, select_reason = pick_pages(
-            payload.question, structure, model, timeout=settings.llm_timeout_seconds
+
+        # 调 retrieval_core 提取证据（用 select_model 选页）
+        evidence_result = retrieval_core.extract_document_evidence(
+            doc=row,
+            question=payload.question,
+            model=select_model,
+            timeout=settings.llm_timeout_seconds,
+            cache_enabled=settings.search_cache_enabled,
+            cache_prompt_version=settings.search_cache_prompt_version,
         )
-        evidence = get_page_content(pageindex_doc_id, selected_pages)
+
+        # 用 qa_model 生成答案
         answer = _answer_from_evidence(
-            payload.question, evidence, selected_pages, model, timeout=settings.llm_timeout_seconds
+            payload.question,
+            evidence_result["content"],
+            evidence_result["pages"],
+            qa_model,
+            timeout=settings.llm_timeout_seconds,
         )
         latency_ms = int((time.perf_counter() - started) * 1000)
 
-        page_start = int(selected_pages.split("-")[0].split(",")[0])
-        page_end = int(selected_pages.split("-")[-1].split(",")[-1])
-        section = find_covering_section(structure, page_start, page_end)
+    selected_pages = evidence_result["pages"]
+    section = evidence_result["section"]
 
     citations = [
         {
@@ -74,10 +93,8 @@ def ask_document(payload: AskRequest) -> AskResponse:
         }
     ]
     retrieval_trace = [
-        {"step": 1, "action": "load_structure", "detail": "读取 PageIndex 文档结构"},
-        {"step": 2, "action": "select_pages", "detail": f"{selected_pages} | {select_reason}"},
-        {"step": 3, "action": "fetch_evidence", "detail": f"读取证据页 {selected_pages}"},
-        {"step": 4, "action": "generate_answer", "detail": "基于证据页内容生成答案"},
+        {"step": 1, "action": "extract_evidence", "detail": f"pages={selected_pages} cache={evidence_result['cache_status']}"},
+        {"step": 2, "action": "generate_answer", "detail": f"model={qa_model}"},
     ]
 
     write_audit(
@@ -89,7 +106,7 @@ def ask_document(payload: AskRequest) -> AskResponse:
         retrieval_trace=retrieval_trace,
         answer=answer,
         latency_ms=latency_ms,
-        model=model,
+        model=qa_model,
     )
 
     return AskResponse(
@@ -100,5 +117,5 @@ def ask_document(payload: AskRequest) -> AskResponse:
         citations=citations,
         retrieval_trace=retrieval_trace if payload.return_retrieval_trace else [],
         latency_ms=latency_ms,
-        model=model,
+        model=qa_model,
     )

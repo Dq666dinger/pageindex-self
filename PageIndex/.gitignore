@@ -36,3 +36,8 @@ data/pageindex_workspace/**
 
 # Local env
 config/.env
+
+# Local backup / publish workdirs
+_backup_*/
+.publish_repo_*/
+.reasonix/

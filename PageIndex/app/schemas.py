@@ -266,3 +266,42 @@ class BatchJobRecord(BaseModel):
     error_type: str = ""
     error_message: str = ""
     latency_ms: int = 0
+
+
+# ---------------------------------------------------------------------------
+# P3 文档治理 + 结构诊断 Schema
+# ---------------------------------------------------------------------------
+
+
+class DocumentPatchRequest(BaseModel):
+    """文档元数据修正请求。仅允许修改应用侧元数据，禁止修改 version 和路径字段。"""
+
+    doc_name: str | None = None
+    category_path: str | None = None
+    tags: list[str] | None = None
+    source_department: str | None = None
+    security_level: str | None = None
+    owner: str | None = None
+    status: str | None = None  # 仅允许 "completed" / "disabled"
+
+
+class DocumentStructureSummary(BaseModel):
+    """文档结构树统计摘要。"""
+
+    root_node_count: int = Field(0, description="顶层节点数")
+    total_node_count: int = Field(0, description="节点总数")
+    max_depth: int = Field(0, description="最大深度")
+    index_mode: str = Field("unknown", description="page / line / mixed / unknown")
+
+
+class DocumentStructureResponse(BaseModel):
+    """文档结构树诊断响应。"""
+
+    app_doc_id: str
+    pageindex_doc_id: str
+    doc_name: str
+    doc_type: str
+    status: str
+    category_path: str
+    summary: DocumentStructureSummary
+    structure_tree: list[dict[str, Any]] = Field(default_factory=list)

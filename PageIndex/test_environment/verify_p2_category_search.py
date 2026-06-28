@@ -54,10 +54,10 @@ def check(name: str, condition: bool, detail: str = "") -> None:
     global passed, failed
     if condition:
         passed += 1
-        print(f"  ✅ {name}")
+        print(f"  [PASS] {name}")
     else:
         failed += 1
-        print(f"  ❌ {name}  -- {detail}")
+        print(f"  [FAIL] {name}  -- {detail}")
 
 
 def main() -> int:

@@ -40,10 +40,10 @@ def check(name: str, condition: bool, detail: str = "") -> None:
     global passed, failed
     if condition:
         passed += 1
-        print(f"  ✅ {name}")
+        print(f"  [PASS] {name}")
     else:
         failed += 1
-        print(f"  ❌ {name}  -- {detail}")
+        print(f"  [FAIL] {name}  -- {detail}")
         if not detail:
             print("     (condition was False)")
 
@@ -142,7 +142,7 @@ def main() -> int:
     check("total_count=2", data.get("total_count") == 2, str(data.get("total_count")))
 
     if batch_id is None:
-        print("\n❌ 无法获取 batch_id，终止测试")
+        print("\n[FAIL] 无法获取 batch_id，终止测试")
         return 1
 
     # ====================================================================
